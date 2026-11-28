@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FilmScan
+Comment=Scan film negatives and slides
+Exec=filmscan
+Icon=scanner
+Categories=Graphics;Scanning;
+Terminal=false

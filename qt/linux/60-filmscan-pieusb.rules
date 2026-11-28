@@ -1,0 +1,5 @@
+# Lets the logged-in user access PIE / Reflecta film scanners without root.
+# Install: sudo cp 60-filmscan-pieusb.rules /etc/udev/rules.d/ && sudo udevadm control --reload && replug the scanner
+SUBSYSTEM=="usb", ATTRS{idVendor}=="05e3", ATTRS{idProduct}=="0145", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="05e3", ATTRS{idProduct}=="0142", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="05e3", ATTRS{idProduct}=="0144", MODE="0660", TAG+="uaccess"

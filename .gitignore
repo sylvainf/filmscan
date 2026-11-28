@@ -1,0 +1,10 @@
+# Build output
+build/
+*.app/
+CMakeUserPresets.json
+
+# Scans
+*.pnm
+
+# macOS
+.DS_Store

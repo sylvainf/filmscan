@@ -1,0 +1,25 @@
+--- a/backend/pieusb_scancmd.c
++++ b/backend/pieusb_scancmd.c
+@@ -1049,6 +1049,13 @@
+     settings->exposureTime[3] = _get_short (data, 98);
+     settings->offset[3] = _get_byte (data, 100);
+     settings->gain[3] = _get_byte (data, 102);
++    /* Uncalibrated scanner reports zero exposure: fall back to the minimum exposure at offset 76 */
++    {
++      SANE_Int minexp = _get_short (data, 76);
++      for (k = 0; k < 3; k++) if (settings->exposureTime[k] < minexp) settings->exposureTime[k] = minexp;
++      if (settings->exposureTime[3] < minexp) settings->exposureTime[3] = minexp;
++      if (settings->light == 0) settings->light = 7;
++    }
+ 
+     DBG (DBG_info, "sanei_pieusb_cmd_get_gain_offset() set:\n");
+     DBG (DBG_info, " saturationlevels = %d-%d-%d\n", settings->saturationLevel[0], settings->saturationLevel[1], settings->saturationLevel[2]);
+@@ -1079,7 +1086,7 @@
+ sanei_pieusb_cmd_set_gain_offset(SANE_Int device_number, struct Pieusb_Settings* settings, struct Pieusb_Command_Status *status)
+ {
+     SANE_Byte command[SCSI_COMMAND_LEN];
+-#define GAIN_OFFSET_SIZE 29
++#define GAIN_OFFSET_SIZE 23 /* ProScan 7200 fw 1.70 rejects 29 (sense 0x1a) */
+     SANE_Int size = GAIN_OFFSET_SIZE;
+     SANE_Byte data[GAIN_OFFSET_SIZE];
+     int k;
