@@ -1,0 +1,124 @@
+name: Build
+
+# Builds the distributable packages on every push and pull request.
+# Pushing a tag such as v1.2.0 also publishes them as a GitHub release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            version="${REF_NAME#v}"
+            if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "Tag must look like v1.2.3, got $REF_NAME" >&2
+              exit 1
+            fi
+          else
+            version=0.0.0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: macOS (universal)
+    needs: version
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: macos/package.sh
+      - name: Check both architectures
+        run: |
+          lipo -archs macos/FilmScan.app/Contents/MacOS/FilmScan | grep -q x86_64
+          lipo -archs macos/FilmScan.app/Contents/MacOS/FilmScan | grep -q arm64
+          lipo -archs macos/FilmScan.app/Contents/Resources/scanimage | grep -q x86_64
+          lipo -archs macos/FilmScan.app/Contents/Resources/scanimage | grep -q arm64
+          macos/FilmScan.app/Contents/Resources/scanimage --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: filmscan-macos-universal
+          path: dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config curl patch file dpkg-dev \
+            qt6-base-dev qt6-image-formats-plugins libgl1-mesa-dev libusb-1.0-0-dev
+      - name: Build the scanner driver
+        run: PREFIX="$PWD/sane-out" sh sane/build-sane.sh
+      - name: Build and package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cmake -S qt -B build \
+            -DFILMSCAN_VERSION="$VERSION" \
+            -DFILMSCAN_BUNDLED_SCANIMAGE="$PWD/sane-out/bin/scanimage"
+          cmake --build build -j"$(nproc)"
+          mkdir -p dist
+          (cd build && cpack -B ../dist)
+          rm -rf dist/_CPack_Packages
+      - name: Smoke test
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          /usr/libexec/filmscan/scanimage --version
+          QT_QPA_PLATFORM=offscreen filmscan --screenshot /tmp/ui.png
+          test -s /tmp/ui.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: filmscan-linux-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: [macos, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS)
+          gh release create "$TAG" dist/* --title "FilmScan $TAG" --generate-notes

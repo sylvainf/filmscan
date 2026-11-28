@@ -1,5 +1,6 @@
 #include "scanner.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -19,6 +20,10 @@ QString Scanner::scanimagePath() {
     if (!fromEnv.isEmpty()) return fromEnv;
     const QString saved = QSettings().value(QStringLiteral("scanimagePath")).toString();
     if (!saved.isEmpty() && QFileInfo(saved).isExecutable()) return saved;
+    // Copy shipped with the application (packages install it in <prefix>/libexec/filmscan).
+    const QString bundled = QDir(QCoreApplication::applicationDirPath())
+                                .absoluteFilePath(QStringLiteral("../libexec/filmscan/scanimage"));
+    if (QFileInfo(bundled).isExecutable()) return QFileInfo(bundled).canonicalFilePath();
     const QString patched = QDir::homePath() + QStringLiteral("/.local/sane-pieusb/bin/scanimage");
     if (QFileInfo(patched).isExecutable()) return patched;
     const QString inPath = QStandardPaths::findExecutable(QStringLiteral("scanimage"));

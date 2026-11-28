@@ -32,11 +32,14 @@ enum ScanError: LocalizedError {
 /// Thin wrapper around SANE's `scanimage` command-line tool.
 final class ScannerService: @unchecked Sendable {
     /// Resolution order: $FILMSCAN_SCANIMAGE, the `scanimagePath` user default
-    /// (`defaults write local.filmscan scanimagePath /path/to/scanimage`), the patched build
-    /// installed by sane/build-sane.sh (~/.local/sane-pieusb), then the usual install locations.
+    /// (`defaults write local.filmscan scanimagePath /path/to/scanimage`), the copy bundled in
+    /// the application, the patched build installed by sane/build-sane.sh
+    /// (~/.local/sane-pieusb), then the usual install locations.
     static var scanimagePath: String {
         if let env = ProcessInfo.processInfo.environment["FILMSCAN_SCANIMAGE"], !env.isEmpty { return env }
         if let saved = UserDefaults.standard.string(forKey: "scanimagePath"), !saved.isEmpty { return saved }
+        if let bundled = Bundle.main.url(forResource: "scanimage", withExtension: nil)?.path,
+           FileManager.default.isExecutableFile(atPath: bundled) { return bundled }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [
             home + "/.local/sane-pieusb/bin/scanimage",

@@ -26,8 +26,9 @@ class Scanner : public QObject {
 public:
     explicit Scanner(QObject *parent = nullptr);
 
-    /// Resolution order: $FILMSCAN_SCANIMAGE, the saved setting, the patched build installed by
-    /// sane/build-sane.sh (~/.local/sane-pieusb), then scanimage from PATH.
+    /// Resolution order: $FILMSCAN_SCANIMAGE, the saved setting, the copy shipped with the
+    /// application, the patched build installed by sane/build-sane.sh (~/.local/sane-pieusb),
+    /// then scanimage from PATH.
     static QString scanimagePath();
 
     bool busy() const { return m_process != nullptr; }
